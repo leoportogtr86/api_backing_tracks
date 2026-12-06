@@ -2,10 +2,10 @@ var artist = 'roberto-carlos'
 var music = 'como-grande-meu-amor-por-voce'
 
 
-var request = require('request')
 var cheerio = require('cheerio')
 var url = 'https://www.cifraclub.com.br/' + artist + '/' + music +'/'
-var fs = require('fs')
+var fs = require('node:fs/promises')
+var path = require('node:path')
 var axios = require('axios')
 
 function repertorio (artista) {
@@ -31,27 +31,32 @@ function repertorio (artista) {
 }
 
 
-request(url, function (err, res, body) {
-
-
-    const $ = cheerio.load(body)
-
-
-    let cifra_json = {
-
+function extrairCifra(html) {
+    const $ = cheerio.load(html)
+    return {
         titulo: $('h1.t1').text(),
         artista: $('h2.t3').text(),
         tonalidade: $('#cifra_tom a').text(),
         cifra: $('pre').text(),
     }
+}
 
-    console.log(cifra_json)
-    fs.writeFile('./public/files/'+cifra_json.titulo+'.json',JSON.stringify(cifra_json), function () {
+async function salvarCifra() {
+    const res = await axios.get(url, { timeout: 10000 })
+    const cifra = extrairCifra(res.data)
+    const nome = cifra.titulo.trim().replace(/[\\/\x00-\x1f]/g, '_')
+    if (!nome || nome === '.' || nome === '..') {
+        throw new Error('A página não retornou um título válido')
+    }
+    await fs.writeFile(path.join(__dirname, 'public', 'files', nome + '.json'), JSON.stringify(cifra))
+    console.log('Tá salvo!')
+}
 
-        console.log('Tá salvo!')
-
+if (require.main === module) {
+    salvarCifra().catch((error) => {
+        console.error(error.message)
+        process.exitCode = 1
     })
-})
+}
 
-
-//repertorio('titas')
+module.exports = { extrairCifra }
